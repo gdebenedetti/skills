@@ -1,0 +1,3 @@
+interface:
+  display_name: "Disponibilidad Turnos CMO"
+  short_description: "Buscar turnos disponibles del Centro Médico Olivera"
