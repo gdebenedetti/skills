@@ -11,7 +11,6 @@ Each skill lives in `skills/<skill-name>/` and is centered on `SKILL.md`.
 Current public skills:
 
 - `commit-practices`
-- `disponibilidad-turnos-cmo`
 - `mcp-builder`
 - `openai-docs`
 - `opencode-share-reader`
@@ -47,7 +46,6 @@ Install one specific skill:
 
 ```bash
 npx skills add gdebenedetti/skills --skill commit-practices
-npx skills add gdebenedetti/skills --skill disponibilidad-turnos-cmo
 npx skills add gdebenedetti/skills --skill mcp-builder
 npx skills add gdebenedetti/skills --skill openai-docs
 npx skills add gdebenedetti/skills --skill opencode-share-reader
@@ -66,7 +64,6 @@ If you already cloned the repository locally, the same commands also work with t
 ```bash
 npx skills add . --list
 npx skills add . --skill commit-practices
-npx skills add . --skill disponibilidad-turnos-cmo
 npx skills add . --skill mcp-builder
 npx skills add . --skill openai-docs
 npx skills add . --skill opencode-share-reader
