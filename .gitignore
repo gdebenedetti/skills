@@ -4,3 +4,6 @@ __pycache__/
 *.pyc
 *.pyo
 .pytest_cache/
+
+# Personal CMO filters contain health-related preferences; never publish them.
+/skills/disponibilidad-turnos-cmo/config/targets.json

@@ -1,0 +1,11 @@
+{
+  "portal_url": "https://portal.gm2.globalapp.ar/",
+  "specialties": [
+    {
+      "id": null,
+      "name": "Especialidad solicitada",
+      "doctors": []
+    }
+  ],
+  "comparison_specialties": []
+}
