@@ -16,6 +16,7 @@ Use this skill when the user wants to check future appointment availability at C
 5. Query specialty/provider data, resolve entries in both target lists, then query actual suggested availability for the requested future date range and the user's current portal filters. When a comparison specialty is configured, use it as a control to check that the search path can return positive results. Use a small bounded retry for a transient connection failure.
 6. Use Chrome only to authenticate and capture/renew the token. Run all specialty and appointment availability lookups through the documented direct HTTP calls and scripts below; do not use the portal's availability interface as a fallback. If the API host, session, or script fails, report the exact failed step and stop rather than silently switching to UI lookup.
 7. Parse `TurnosDisponibles` from the API JSON and report each configured doctor-specialty pair as having returned slots or none for that exact query. Present the answer in a Markdown table with columns for role (requested/control), specialty, doctor, slot count/status, date and time(s), and branch/office. Use one row per doctor or date when that keeps the table readable. Include the date range and materially relevant eligibility filters.
+8. For each fully successful run, append a compact local history entry with `scripts/record_cmo_run.py`. Keep raw API responses in a temporary directory and delete them when parsing and recording finish. The recorder stores only per-doctor slot counts/next slot, a hash of `query_defaults`, and changes to selected `medicoHorarios` fields; it never stores the token, raw JSON, or patient filters. Its private Markdown log retains at most 180 runs, and its small state file is overwritten on each run. The first run creates a baseline; it cannot reconstruct changes from before that baseline.
 
 ## API contract
 
@@ -25,7 +26,7 @@ Base host: `https://api-portal.gm2.globalapp.ar`.
 
 Call `POST /api/especialidades-servicios/get-all` using the portal's JSON body. In the observed request, `filters` and `includes` are themselves JSON-encoded strings. Read `servEsp` for specialty/service IDs and match each specialty's `medicoEspecialidads[].medico.id` and `.nombre` against the targets file.
 
-This endpoint returns configured schedules (`medicoHorarios`), not reservable slots. Use it to resolve IDs and explain schedule patterns only. Do not infer availability from `fechavigdes`, `fechavighas`, weekday, `topesobreturnos`, or `liberar_dias`.
+This endpoint returns configured schedules (`medicoHorarios`), not reservable slots. Use it to resolve IDs and explain schedule patterns only. Do not infer availability from `fechavigdes`, `fechavighas`, weekday, `topesobreturnos`, or `liberar_dias`. The history recorder tracks these fields (and schedule time fields) to reveal when the portal changes its configuration; a change is a clue to investigate, not proof of when bookable turns are released.
 
 ### Query actual future slots
 
@@ -47,11 +48,13 @@ The actual slot list is `TurnosDisponibles`. Parse `fecha`, `hora`, `profesional
 
 Use `scripts/summarize_turnos.py` to turn a saved `turnos-sugerir` response into a Markdown table grouped by professional, specialty, date, and time. It accepts `--doctor` and `--specialty` substring filters, plus `--role` and `--date-range` labels; run `--help` for usage. When a target query returns an empty array, it emits a zero-slot row for that target and range.
 
-The parser expects the JSON shape `{"TurnosDisponibles": [...]}`. If the portal UI is the only available path, use its visible availability table directly; do not fabricate a JSON file from the UI message.
+The parser expects the JSON shape `{"TurnosDisponibles": [...]}`. If an API response is missing or invalid, report that failure and stop; do not switch to portal UI availability lookup or fabricate a JSON file.
+
+After all specialty queries and parsing succeed, run `scripts/record_cmo_run.py --get-all <temporary-get-all.json> --slots <specialty-id>=<temporary-slots.json> ... --start <range-start> --end <range-end>`. Pass one `--slots` argument for each specialty in both configured lists. The recorder appends to private `config/availability-history.md`, updates private `config/.availability-state.json` for change comparisons, and trims history to 180 runs. Never commit these two files or any raw response.
 
 For each specialty in both configured lists, first resolve its doctors from `get-all`; if `doctors` is non-empty, restrict the comparison to those configured doctors. Query actual availability with their doctor IDs. Report control results separately from requested specialties and use them to distinguish “no slots found for these filters” from a broken query path. Keep these two data types separate in the answer:
 
 - schedule configured in `medicoHorarios`;
 - appointment slots returned by `TurnosDisponibles`.
 
-Save raw responses only if the user asks, and keep them local. They can contain sensitive scheduling or patient context; redact patient identifiers from summaries unless needed to answer the request.
+Do not archive raw responses. Temporary local files needed for parsing and recording are allowed, but delete them at the end of the run. Raw data can contain sensitive scheduling or patient context; redact patient identifiers from the user-facing summary unless needed to answer the request.
