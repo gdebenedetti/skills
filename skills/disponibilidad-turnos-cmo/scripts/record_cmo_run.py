@@ -204,33 +204,51 @@ def next_slot(slots: list[dict[str, Any]]) -> str:
     return f"{slot.get('fecha', '—')} {slot.get('hora', '—')} ({location})"
 
 
-def changed_schedule_rows(previous: dict[str, Any] | None, current: list[dict[str, Any]]) -> tuple[str, list[str]]:
+def changed_schedule_rows(
+    previous: dict[str, Any] | None,
+    current: list[dict[str, Any]],
+) -> tuple[str, list[str], dict[str, int]]:
     old_records = {row["key"]: row for row in (previous or {}).get("schedules", [])}
     new_records = {row["key"]: row for row in current}
     lines: list[str] = []
+    stats = {
+        "added": 0,
+        "removed": 0,
+        "changed_records": 0,
+        "changed_fields": 0,
+        "baseline_schedules": 0,
+    }
     if previous is None:
         lines.append(f"Baseline inicial: {len(new_records)} horarios con campos rastreables.")
         for record in current:
             if record["fields"]:
                 values = json.dumps(record["fields"], ensure_ascii=False, sort_keys=True)
                 lines.append(f"- {record['specialty']} / {record['doctor']} (horario {record.get('schedule_id') or record['key']}): `{values}`")
-        return "baseline", lines
+        stats["baseline_schedules"] = len(new_records)
+        return "baseline", lines, stats
 
     for key in sorted(new_records.keys() - old_records.keys()):
         record = new_records[key]
         lines.append(f"- Horario agregado: {record['specialty']} / {record['doctor']} (horario {record.get('schedule_id') or key}); campos `{json.dumps(record['fields'], ensure_ascii=False, sort_keys=True)}`.")
+        stats["added"] += 1
     for key in sorted(old_records.keys() - new_records.keys()):
         record = old_records[key]
         lines.append(f"- Horario ya no devuelto: {record['specialty']} / {record['doctor']} (horario {record.get('schedule_id') or key}).")
+        stats["removed"] += 1
     for key in sorted(old_records.keys() & new_records.keys()):
         old = old_records[key].get("fields", {})
         new = new_records[key].get("fields", {})
+        changed_this_record = False
         for field in sorted(old.keys() | new.keys()):
             if old.get(field) != new.get(field):
                 lines.append(f"- {new_records[key]['specialty']} / {new_records[key]['doctor']} (horario {new_records[key].get('schedule_id') or key}): `{field}` `{old.get(field, '∅')}` → `{new.get(field, '∅')}`.")
+                stats["changed_fields"] += 1
+                changed_this_record = True
+        if changed_this_record:
+            stats["changed_records"] += 1
     if not lines:
         lines.append("Sin cambios en horarios ni en los campos rastreados.")
-    return "changes", lines
+    return "changes", lines, stats
 
 
 def trim_log(existing: str) -> str:
@@ -283,10 +301,16 @@ def main() -> int:
         f"- Rango consultado: `{args.start}` a `{args.end}`.",
         f"- Especialidades: {len(targets)}; huella de filtros (`query_defaults`): `{filter_hash}`.",
         "- No se guardaron respuestas crudas ni datos del paciente.",
+    ]
+    slot_count = sum(len(slots) for slots in slot_data.values())
+    specialties_with_slots = sum(bool(slots) for slots in slot_data.values())
+    lines.extend([
+        f"- Resultado API: {slot_count} turnos sugeridos; {specialties_with_slots}/{len(slot_data)} especialidades con al menos uno.",
+        f"- Horarios de atención devueltos por `get-all`: {len(schedules)}.",
         "",
         "| Rol | Especialidad | Médico | Turnos | Próximo turno sugerido |",
         "|---|---|---|---:|---|",
-    ]
+    ])
     for sid, target in specialties_by_id.items():
         response_slots = slot_data[sid]
         service = next((r for r in find_list_with_key(get_all, "servEsp") or [] if isinstance(r, dict) and specialty_id(r) == sid), {})
@@ -314,7 +338,21 @@ def main() -> int:
         for doctor in grouped or [{"doctor": "Todos", "slots": 0, "next": "—"}]:
             lines.append(f"| {role_by_id[sid]} | {service_name} | {doctor['doctor']} | {doctor['slots']} | {doctor['next']} |")
     lines.extend(["", "### Cambios en horarios configurados", ""])
-    change_kind, changes = changed_schedule_rows(previous, schedules)
+    change_kind, changes, change_stats = changed_schedule_rows(previous, schedules)
+    if change_kind == "baseline":
+        lines.append(
+            "Resumen de comparación: línea de base con "
+            f"{change_stats['baseline_schedules']} horarios rastreados; no hay corrida previa."
+        )
+    else:
+        lines.append(
+            "Resumen de comparación: "
+            f"{change_stats['added']} horarios agregados, "
+            f"{change_stats['removed']} retirados, "
+            f"{change_stats['changed_records']} con cambios "
+            f"({change_stats['changed_fields']} campos modificados)."
+        )
+    lines.append("")
     lines.extend(changes)
     lines.append("")
 
@@ -323,7 +361,10 @@ def main() -> int:
     existing = args.log.read_text(encoding="utf-8") if args.log.exists() else prefix
     if not existing.startswith("# Historial compacto"):
         existing = prefix + existing
-    args.log.write_text(trim_log(existing + "\n" + "\n".join(lines)), encoding="utf-8")
+    next_log = trim_log(existing + "\n" + "\n".join(lines))
+    temporary_log = args.log.with_suffix(args.log.suffix + ".tmp")
+    temporary_log.write_text(next_log, encoding="utf-8")
+    temporary_log.replace(args.log)
 
     args.state.parent.mkdir(parents=True, exist_ok=True)
     next_state = {"version": 1, "last_run": run_time, "schedules": schedules}
