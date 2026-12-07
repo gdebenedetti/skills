@@ -3,6 +3,7 @@
 1. Copiá `targets.example.json` como `targets.json` en esta carpeta.
 2. Reemplazá el ID y el nombre de ejemplo por las especialidades que quieras consultar.
 3. Guardá el archivo y ejecutá la skill. No compartas ni publiques `targets.json`.
+4. En macOS, guardá el acceso al portal en el Keychain de inicio de sesión con `python3 scripts/cmo_credentials.py`. Los campos se ingresan en diálogos locales; la contraseña no se escribe en el chat ni en archivos del repositorio. El elemento usa protección `WhenUnlockedThisDeviceOnly`, así que debe configurarse de nuevo en otra Mac. Las corridas programadas requieren que el Keychain de inicio de sesión esté desbloqueado.
 
 ## Campos
 
@@ -14,6 +15,8 @@
 Los IDs deben corresponder a los del portal; no uses `null` del ejemplo como un ID válido. Si no conocés un ID, dejá la configuración pendiente y resolvelo desde los datos de especialidades del portal.
 
 Este repositorio ignora `targets.json` para no versionar preferencias personales. Al instalar la skill en otro lugar, comprobá las reglas de exclusión de Git de ese proyecto antes de guardar datos personales en ese archivo.
+
+La autenticación se hace con un POST directo al endpoint de login del portal. El token de sesión solo vive en memoria durante la corrida; no se almacena en Keychain ni en el historial. Chrome y sus archivos de contraseñas no se consultan.
 
 ## Historial local de cambios
 
